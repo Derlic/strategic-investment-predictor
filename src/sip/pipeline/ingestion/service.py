@@ -244,6 +244,20 @@ class IngestionService:
             "is_stale": is_stale,
         }
 
+    def get_all_source_statuses(self) -> list[dict[str, str | int | bool | None]]:
+        known_sources = ["fred", "sec", "gdelt", "github", "openalex"]
+        with self._db_manager.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT source_name
+                FROM data_source_status
+                """
+            ).fetchall()
+
+        discovered = {str(row[0]) for row in rows}
+        ordered_sources = known_sources + sorted(discovered - set(known_sources))
+        return [self.get_source_status(source) for source in ordered_sources]
+
     def _upsert_sec_filings(self, conn, filings: list[SecFiling]) -> int:
         if not filings:
             return 0

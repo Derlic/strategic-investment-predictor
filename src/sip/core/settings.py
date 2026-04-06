@@ -15,6 +15,7 @@ class Settings(BaseSettings):
 
     api_host: str = Field(default="127.0.0.1", alias="SIP_API_HOST")
     api_port: int = Field(default=8000, alias="SIP_API_PORT")
+    api_base_url: str = Field(default="http://127.0.0.1:8000", alias="SIP_API_BASE_URL")
 
     data_dir: Path = Field(default=Path("./data"), alias="SIP_DATA_DIR")
     db_path: Path = Field(default=Path("./data/sip.duckdb"), alias="SIP_DB_PATH")
@@ -59,6 +60,7 @@ class Settings(BaseSettings):
     ollama_enabled: bool = Field(default=True, alias="SIP_OLLAMA_ENABLED")
     ollama_base_url: str = Field(default="http://localhost:11434", alias="SIP_OLLAMA_BASE_URL")
     ollama_model: str = Field(default="qwen2.5:7b", alias="SIP_OLLAMA_MODEL")
+    explanation_timeout_seconds: int = Field(default=30, alias="SIP_EXPLANATION_TIMEOUT_SECONDS")
 
 
 @lru_cache(maxsize=1)

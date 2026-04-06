@@ -1,6 +1,72 @@
 from __future__ import annotations
 
+import os
+
+import httpx
 import streamlit as st
 
 st.title("Theme Explorer")
-st.write("Theme rankings and explainable component breakdowns will appear here.")
+
+api_base = os.getenv("SIP_API_BASE_URL", "http://127.0.0.1:8000")
+horizon = st.selectbox("Horizon", options=["short", "medium", "long"], index=1)
+
+if st.button("Refresh Rankings", use_container_width=True):
+	with st.spinner("Refreshing deterministic rankings..."):
+		try:
+			refresh_response = httpx.post(f"{api_base}/rankings/refresh", timeout=30.0)
+			refresh_response.raise_for_status()
+			st.success("Ranking refresh completed.")
+		except Exception as exc:
+			st.error(f"Failed to refresh rankings: {exc}")
+
+try:
+	rankings_response = httpx.get(
+		f"{api_base}/rankings",
+		params={"entity_type": "theme", "horizon": horizon, "limit": 50},
+		timeout=30.0,
+	)
+	rankings_response.raise_for_status()
+	rankings_payload = rankings_response.json()
+	theme_items = rankings_payload.get("items", [])
+except Exception as exc:
+	st.error(f"Could not load theme rankings: {exc}")
+	st.stop()
+
+st.subheader("Theme Rankings")
+if not theme_items:
+	st.info("No theme rankings found. Run ingestion, feature refresh, and ranking refresh first.")
+	st.stop()
+
+st.dataframe(theme_items, use_container_width=True)
+
+theme_ids = [str(item["entity_id"]) for item in theme_items]
+selected_theme = st.selectbox("Select Theme", options=theme_ids)
+
+explain_cols = st.columns(2)
+explanation_type = explain_cols[0].selectbox("Explanation Type", ["summary", "bull_bear", "catalyst_risk"])
+use_cache = explain_cols[1].checkbox("Use cached explanation", value=True)
+
+if st.button("Generate Explanation", use_container_width=True):
+	with st.spinner("Generating grounded explanation..."):
+		try:
+			explain_response = httpx.get(
+				f"{api_base}/explain/theme/{selected_theme}",
+				params={
+					"horizon": horizon,
+					"explanation_type": explanation_type,
+					"use_cache": use_cache,
+				},
+				timeout=60.0,
+			)
+			explain_response.raise_for_status()
+			explain_payload = explain_response.json()
+
+			st.markdown("### Grounded Explanation")
+			st.caption(
+				f"Model: {explain_payload.get('model_name')} | "
+				f"Cached: {explain_payload.get('cached')} | "
+				f"Generated: {explain_payload.get('generated_at')}"
+			)
+			st.text_area("Explanation", explain_payload.get("text", ""), height=320)
+		except Exception as exc:
+			st.error(f"Failed to generate explanation: {exc}")
