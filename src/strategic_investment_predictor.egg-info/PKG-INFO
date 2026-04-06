@@ -1,0 +1,65 @@
+Metadata-Version: 2.4
+Name: strategic-investment-predictor
+Version: 0.1.0
+Summary: Local-first explainable investment research platform
+Author: Strategic Investment Predictor
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: fastapi>=0.115.0
+Requires-Dist: uvicorn[standard]>=0.30.0
+Requires-Dist: pydantic>=2.8.0
+Requires-Dist: pydantic-settings>=2.4.0
+Requires-Dist: duckdb>=1.1.0
+Requires-Dist: pandas>=2.2.0
+Requires-Dist: httpx>=0.27.0
+Requires-Dist: streamlit>=1.37.0
+Requires-Dist: python-dotenv>=1.0.1
+Requires-Dist: tenacity>=9.0.0
+Provides-Extra: dev
+Requires-Dist: pytest>=8.3.0; extra == "dev"
+Requires-Dist: pytest-cov>=5.0.0; extra == "dev"
+Requires-Dist: ruff>=0.6.0; extra == "dev"
+Requires-Dist: mypy>=1.11.0; extra == "dev"
+
+# Strategic Investment Predictor
+
+A local-first, explainable investment research platform focused on S&P 500 companies in V1.
+
+## What is implemented now
+- FastAPI service scaffold with health endpoint
+- Centralized configuration with environment variables
+- Structured logging bootstrap
+- DuckDB initialization helper
+- Streamlit multi-page shell
+
+## Quick start
+1. Create and activate a Python 3.11+ environment.
+2. Install dependencies:
+
+```bash
+pip install -e .
+```
+
+3. Copy env template:
+
+```bash
+copy .env.example .env
+```
+
+4. Run API:
+
+```bash
+uvicorn sip.api.main:app --reload
+```
+
+5. Run Streamlit:
+
+```bash
+streamlit run streamlit_app/Home.py
+```
+
+## Project layout
+- `src/sip` backend package
+- `streamlit_app` dashboard app
+- `data` local data and DuckDB file
+- `overrides` CSV override files
