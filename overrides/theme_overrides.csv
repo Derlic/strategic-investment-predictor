@@ -1,0 +1,3 @@
+theme_id,theme_name,description,status,source
+theme-ai-infra,AI Infrastructure,Semis cloud and model infra,active,manual_override
+theme-cybersecurity,Cybersecurity,Security software and infrastructure,active,manual_override

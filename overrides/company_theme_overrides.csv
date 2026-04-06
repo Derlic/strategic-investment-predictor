@@ -1,0 +1,3 @@
+ticker,theme_id,exposure_score,confidence,evidence_count,source
+NVDA,theme-ai-infra,92,88,5,manual_override
+CRWD,theme-cybersecurity,89,84,4,manual_override

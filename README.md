@@ -37,6 +37,12 @@ uvicorn sip.api.main:app --reload
 streamlit run streamlit_app/Home.py
 ```
 
+6. Optional: run local scheduler (blocking process):
+
+```bash
+python -m sip.cli.run_scheduler
+```
+
 ## Project layout
 - `src/sip` backend package
 - `streamlit_app` dashboard app
@@ -78,3 +84,9 @@ streamlit run streamlit_app/Home.py
 - Company Explorer fetches company rankings/features and can request grounded company explanations.
 - Macro Monitor includes full-pipeline run trigger, freshness status, and macro raw series table.
 - Geopolitical/Technology/Backtest pages now call monitor endpoints and display live summaries.
+
+## Scheduler and overrides
+- Scheduler runs full pipeline using `SIP_SCHEDULER_CRON` (UTC cron format).
+- Set `SIP_SCHEDULER_RUN_ON_START=true` to trigger one immediate run when scheduler starts.
+- Manual theme overrides are loaded from `overrides/theme_overrides.csv`.
+- Manual company-theme exposure overrides are loaded from `overrides/company_theme_overrides.csv`.

@@ -6,6 +6,7 @@ from sip.core.settings import Settings
 from sip.db.connection import DuckDBManager
 from sip.pipeline.features.service import FeatureEngineeringService
 from sip.pipeline.ingestion.service import IngestionService
+from sip.pipeline.orchestration.overrides import OverrideService
 from sip.pipeline.scoring.service import ScoringService
 
 
@@ -17,6 +18,7 @@ class PipelineOrchestrationService:
     def run_full_pipeline(self) -> dict[str, object]:
         started_at = datetime.now(UTC)
         ingestion = IngestionService(self._settings, self._db_manager)
+        overrides = OverrideService(self._settings, self._db_manager)
         features = FeatureEngineeringService(self._db_manager)
         scoring = ScoringService(self._db_manager)
 
@@ -52,6 +54,19 @@ class PipelineOrchestrationService:
                 "records_written": feature_result.records_written,
                 "run_id": feature_result.run_id,
                 "error_message": feature_result.error_message,
+            }
+        )
+
+        override_result = overrides.apply_overrides()
+        steps.append(
+            {
+                "step": "apply_overrides",
+                "status": "succeeded",
+                "records_written": int(override_result["theme_rows_written"]) + int(
+                    override_result["company_exposure_rows_written"]
+                ),
+                "run_id": None,
+                "error_message": None,
             }
         )
 

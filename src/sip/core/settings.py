@@ -30,6 +30,13 @@ class Settings(BaseSettings):
 
     scheduler_enabled: bool = Field(default=True, alias="SIP_SCHEDULER_ENABLED")
     scheduler_cron: str = Field(default="0 2 * * *", alias="SIP_SCHEDULER_CRON")
+    scheduler_run_on_start: bool = Field(default=False, alias="SIP_SCHEDULER_RUN_ON_START")
+
+    override_themes_file: str = Field(default="theme_overrides.csv", alias="SIP_OVERRIDE_THEMES_FILE")
+    override_company_exposure_file: str = Field(
+        default="company_theme_overrides.csv",
+        alias="SIP_OVERRIDE_COMPANY_EXPOSURE_FILE",
+    )
 
     fred_api_key: str = Field(default="", alias="SIP_FRED_API_KEY")
     fred_base_url: str = Field(
