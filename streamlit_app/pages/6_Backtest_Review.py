@@ -22,7 +22,16 @@ history_items = history_payload.get("items", [])
 if not history_items:
 	st.info("No ranking history found yet. Run ranking refresh to create snapshots.")
 else:
-	st.dataframe(history_items, use_container_width=True)
+	history_rows = [
+		{
+			"Entity": item["entity_id"],
+			"score": item["score"],
+			"confidence": item["confidence"],
+			"scored_at": item["scored_at"],
+		}
+		for item in history_items
+	]
+	st.dataframe(history_rows, use_container_width=True)
 
 st.subheader("Recent Pipeline Runs")
 try:

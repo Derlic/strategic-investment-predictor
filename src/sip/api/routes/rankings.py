@@ -37,7 +37,16 @@ def list_rankings(
 ) -> dict[str, object]:
     service = _build_service()
     items = service.get_rankings(entity_type=entity_type, horizon=horizon, limit=limit)
-    return {"count": len(items), "items": items}
+    response_items = [
+        {
+            "entity_id": item["entity_id"],
+            "score": item["score"],
+            "confidence": item["confidence"],
+            "scored_at": item["scored_at"],
+        }
+        for item in items
+    ]
+    return {"count": len(response_items), "items": response_items}
 
 
 @router.get("/history")
@@ -48,7 +57,16 @@ def ranking_history(
 ) -> dict[str, object]:
     service = _build_service()
     items = service.get_ranking_history(entity_type=entity_type, entity_id=entity_id, limit=limit)
-    return {"count": len(items), "items": items}
+    response_items = [
+        {
+            "entity_id": item["entity_id"],
+            "score": item["score"],
+            "confidence": item["confidence"],
+            "scored_at": item["scored_at"],
+        }
+        for item in items
+    ]
+    return {"count": len(response_items), "items": response_items}
 
 
 @router.get("/components/{ranking_id}")

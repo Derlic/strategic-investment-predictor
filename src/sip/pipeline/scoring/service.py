@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from sip.db.connection import DuckDBManager
@@ -163,7 +163,7 @@ class ScoringService:
                 "horizon": row[3],
                 "score": float(row[4]),
                 "confidence": float(row[5]),
-                "scored_at": str(row[6]),
+                "scored_at": self._format_timestamp_to_minute(row[6]),
             }
             for row in rows
         ]
@@ -189,7 +189,7 @@ class ScoringService:
                 "horizon": row[3],
                 "score": float(row[4]),
                 "confidence": float(row[5]),
-                "scored_at": str(row[6]),
+                "scored_at": self._format_timestamp_to_minute(row[6]),
             }
             for row in rows
         ]
@@ -221,20 +221,11 @@ class ScoringService:
         self._bootstrap_default_themes(conn)
         macro = self._get_latest_macro_features(conn)
 
-        macro_tailwind = self._macro_tailwind_score(macro)
-        base_components = {
-            "macro_tailwind": macro_tailwind,
-            "geopolitical_support": 50.0,
-            "tech_momentum": 50.0,
-            "research_momentum": 50.0,
-            "developer_adoption": 50.0,
-            "media_attention": 50.0,
-            "persistence": 55.0,
-        }
+        base_components = self._build_base_theme_components(macro)
 
         rows = conn.execute(
             """
-            SELECT theme_id
+            SELECT theme_id, theme_name
             FROM industry_theme_map
             WHERE status = 'active'
             ORDER BY theme_id
@@ -242,11 +233,20 @@ class ScoringService:
         ).fetchall()
 
         inserted = 0
-        for (theme_id,) in rows:
+        for theme_id, theme_name in rows:
+            display_name = self._normalize_theme_display_name(theme_name or theme_id)
+            exposure_signals = self._get_theme_exposure_signals(conn, theme_id)
+            theme_components = dict(base_components)
+            theme_components.update(self._theme_component_adjustments(display_name, macro, exposure_signals))
             for horizon, weights in THEME_WEIGHTS.items():
                 ranking_id = str(uuid4())
-                score = self._weighted_sum(base_components, weights)
-                confidence = self._theme_confidence(base_components)
+                score = self._weighted_sum(theme_components, weights)
+                confidence, confidence_details = self._theme_confidence(
+                    conn=conn,
+                    macro=macro,
+                    components=theme_components,
+                    exposure_signals=exposure_signals,
+                )
                 scored_at = datetime.now(UTC)
 
                 conn.execute(
@@ -255,11 +255,11 @@ class ScoringService:
                         ranking_id, entity_type, entity_id, horizon, score, confidence, scored_at
                     ) VALUES (?, 'theme', ?, ?, ?, ?, ?)
                     """,
-                    [ranking_id, theme_id, horizon, score, confidence, scored_at],
+                    [ranking_id, display_name, horizon, score, confidence, scored_at],
                 )
 
                 for component_name in THEME_COMPONENTS:
-                    value = base_components[component_name]
+                    value = theme_components[component_name]
                     weight = weights[component_name]
                     weighted = value * weight
                     conn.execute(
@@ -276,7 +276,27 @@ class ScoringService:
                             value,
                             weight,
                             weighted,
-                            f"feature_store:{component_name}",
+                            self._component_evidence_ref(component_name),
+                        ],
+                    )
+                    inserted += 1
+
+                for diagnostic_name, diagnostic_value in confidence_details.items():
+                    conn.execute(
+                        """
+                        INSERT INTO ranking_components (
+                            component_id, ranking_id, component_name, component_value,
+                            component_weight, weighted_value, evidence_ref
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        [
+                            str(uuid4()),
+                            ranking_id,
+                            diagnostic_name,
+                            diagnostic_value,
+                            1.0,
+                            diagnostic_value,
+                            "confidence:diagnostic",
                         ],
                     )
                     inserted += 1
@@ -387,6 +407,16 @@ class ScoringService:
             [(theme_id, name, desc, now, now) for theme_id, name, desc in defaults],
         )
 
+    def _normalize_theme_display_name(self, value: str) -> str:
+        cleaned = value.strip().replace("_", " ").replace("-", " ")
+        return " ".join(part.capitalize() for part in cleaned.split())
+
+    def _format_timestamp_to_minute(self, value: object) -> str:
+        if isinstance(value, datetime):
+            return value.strftime("%Y-%m-%d %H:%M")
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return parsed.strftime("%Y-%m-%d %H:%M")
+
     def _get_latest_macro_features(self, conn) -> dict[str, float]:
         rows = conn.execute(
             """
@@ -413,13 +443,96 @@ class ScoringService:
         policy_rate = macro.get("policy_rate_pct", 4.0)
         unemployment = macro.get("unemployment_rate_pct", 4.0)
         spread = macro.get("yield_spread_10y_ff_pct", 0.0)
+        gdp_growth = macro.get("gdp_growth_pct", 2.0)
 
         inflation_score = self._clamp(100.0 - (abs(inflation - 2.0) * 15.0))
         policy_score = self._clamp(100.0 - (policy_rate * 8.0))
         labor_score = self._clamp(100.0 - (unemployment * 10.0))
         spread_score = self._clamp(50.0 + (spread * 20.0))
+        growth_score = self._clamp(50.0 + (gdp_growth * 10.0))
 
-        return (inflation_score * 0.35) + (policy_score * 0.25) + (labor_score * 0.20) + (spread_score * 0.20)
+        return (
+            (inflation_score * 0.30)
+            + (policy_score * 0.20)
+            + (labor_score * 0.15)
+            + (spread_score * 0.15)
+            + (growth_score * 0.20)
+        )
+
+    def _build_base_theme_components(self, macro: dict[str, float]) -> dict[str, float]:
+        inflation = macro.get("inflation_yoy_pct", 3.0)
+        policy_rate = macro.get("policy_rate_pct", 4.0)
+        unemployment = macro.get("unemployment_rate_pct", 4.0)
+        spread = macro.get("yield_spread_10y_ff_pct", 0.0)
+        gdp_growth = macro.get("gdp_growth_pct", 2.0)
+        wb_inflation = macro.get("wb_inflation_pct", inflation)
+        exports_share = macro.get("exports_share_gdp_pct", 20.0)
+        imports_share = macro.get("imports_share_gdp_pct", 20.0)
+
+        trade_balance = exports_share - imports_share
+        stability = self._clamp(100.0 - (abs(inflation - 2.0) * 10.0) - (abs(spread) * 6.0))
+
+        return {
+            "macro_tailwind": self._macro_tailwind_score(macro),
+            "geopolitical_support": self._clamp(50.0 + (trade_balance * 1.2) + (spread * 8.0)),
+            "tech_momentum": self._clamp(45.0 + (gdp_growth * 6.0) + (spread * 4.0) - (policy_rate * 1.5)),
+            "research_momentum": self._clamp(48.0 + (gdp_growth * 5.0) - (abs(wb_inflation - 2.0) * 3.0)),
+            "developer_adoption": self._clamp(47.0 + (gdp_growth * 4.0) - (policy_rate * 1.0)),
+            "media_attention": self._clamp(40.0 + (abs(inflation - 2.0) * 7.0) + (abs(trade_balance) * 0.5)),
+            "persistence": stability,
+        }
+
+    def _theme_component_adjustments(
+        self,
+        theme_name: str,
+        macro: dict[str, float],
+        exposure_signals: dict[str, float],
+    ) -> dict[str, float]:
+        lowered = theme_name.lower()
+        gdp_growth = macro.get("gdp_growth_pct", 2.0)
+        wb_inflation = macro.get("wb_inflation_pct", macro.get("inflation_yoy_pct", 3.0))
+        exports_share = macro.get("exports_share_gdp_pct", 20.0)
+        exposure_score = exposure_signals.get("avg_exposure_score", 50.0)
+        exposure_confidence = exposure_signals.get("avg_confidence", 50.0)
+        exposure_evidence = exposure_signals.get("avg_evidence_count", 1.0)
+
+        adjustments: dict[str, float] = {}
+        adjustments["developer_adoption"] = self._clamp(42.0 + (exposure_score * 0.45))
+        adjustments["research_momentum"] = self._clamp(40.0 + (exposure_confidence * 0.42))
+        adjustments["persistence"] = self._clamp(45.0 + (exposure_evidence * 6.0))
+
+        if any(token in lowered for token in ["technology", "software", "ai", "semiconductor", "cyber"]):
+            adjustments["tech_momentum"] = self._clamp(48.0 + (gdp_growth * 6.0) + (exposure_score * 0.20))
+            adjustments["developer_adoption"] = self._clamp(
+                40.0 + (gdp_growth * 4.0) + (exposure_score * 0.40)
+            )
+
+        if any(token in lowered for token in ["health", "biotech", "pharma"]):
+            adjustments["research_momentum"] = self._clamp(
+                45.0 + (gdp_growth * 4.0) + (exposure_confidence * 0.35)
+            )
+            adjustments["persistence"] = self._clamp(52.0 - (wb_inflation * 1.5) + (exposure_evidence * 4.0))
+
+        if any(token in lowered for token in ["utility", "energy", "commodity", "materials"]):
+            adjustments["macro_tailwind"] = self._clamp(
+                40.0 + (exports_share * 1.2) - (wb_inflation * 2.0) + (exposure_score * 0.22)
+            )
+            adjustments["media_attention"] = self._clamp(45.0 + (wb_inflation * 2.0))
+
+        if any(token in lowered for token in ["real estate", "reit", "housing"]):
+            policy_rate = macro.get("policy_rate_pct", 4.0)
+            adjustments["macro_tailwind"] = self._clamp(
+                62.0 - (policy_rate * 8.0) + (exposure_score * 0.15)
+            )
+            adjustments["persistence"] = self._clamp(48.0 - (policy_rate * 3.0) + (exposure_evidence * 5.0))
+
+        if any(token in lowered for token in ["defense", "infrastructure", "industrial"]):
+            adjustments["geopolitical_support"] = self._clamp(
+                45.0 + (exports_share * 0.6) + (exposure_confidence * 0.25)
+            )
+            adjustments["persistence"] = self._clamp(48.0 + (gdp_growth * 2.0) + (exposure_evidence * 4.0))
+
+        return adjustments
 
     def _weighted_sum(self, components: dict[str, float], weights: dict[str, float]) -> float:
         total = 0.0
@@ -427,9 +540,187 @@ class ScoringService:
             total += components.get(key, 50.0) * weight
         return self._clamp(total)
 
-    def _theme_confidence(self, components: dict[str, float]) -> float:
-        non_default = sum(1 for value in components.values() if value not in (50.0, 55.0))
-        return self._clamp(40.0 + (non_default / len(components)) * 60.0)
+    def _theme_confidence(
+        self,
+        conn,
+        macro: dict[str, float],
+        components: dict[str, float],
+        exposure_signals: dict[str, float],
+    ) -> tuple[float, dict[str, float]]:
+        required_features = [
+            "inflation_yoy_pct",
+            "policy_rate_pct",
+            "unemployment_rate_pct",
+            "yield_spread_10y_ff_pct",
+            "gdp_growth_pct",
+            "wb_inflation_pct",
+            "exports_share_gdp_pct",
+            "imports_share_gdp_pct",
+        ]
+
+        available_required = sum(1 for feature_name in required_features if feature_name in macro)
+        coverage = available_required / len(required_features)
+        coverage_factor = coverage * coverage
+
+        freshness_factor = self._source_freshness_factor(conn)
+        recency_factor = self._macro_recency_factor(conn)
+        exposure_factor = self._exposure_confidence_factor(exposure_signals)
+
+        mean_deviation = sum(abs(value - 50.0) for value in components.values()) / max(len(components), 1)
+        base_confidence = self._clamp(45.0 + (mean_deviation * 1.2))
+
+        confidence = self._clamp(
+            base_confidence * coverage_factor * freshness_factor * recency_factor * exposure_factor
+        )
+        diagnostics = {
+            "confidence_base": base_confidence,
+            "confidence_coverage_factor": coverage_factor * 100.0,
+            "confidence_freshness_factor": freshness_factor * 100.0,
+            "confidence_recency_factor": recency_factor * 100.0,
+            "confidence_exposure_factor": exposure_factor * 100.0,
+            "confidence_required_features_available": float(available_required),
+            "confidence_required_features_total": float(len(required_features)),
+        }
+        return confidence, diagnostics
+
+    def _get_theme_exposure_signals(self, conn, theme_id: str) -> dict[str, float]:
+        row = conn.execute(
+            """
+            WITH latest AS (
+                SELECT
+                    ticker,
+                    exposure_score,
+                    confidence,
+                    evidence_count,
+                    computed_at,
+                    ROW_NUMBER() OVER (PARTITION BY ticker, theme_id ORDER BY computed_at DESC) AS rn
+                FROM company_theme_exposure
+                WHERE theme_id = ?
+            )
+            SELECT
+                AVG(COALESCE(exposure_score, 0.0)) AS avg_exposure_score,
+                AVG(COALESCE(confidence, 0.0)) AS avg_confidence,
+                AVG(COALESCE(evidence_count, 0.0)) AS avg_evidence_count,
+                COUNT(*) AS company_count,
+                MAX(computed_at) AS latest_computed_at
+            FROM latest
+            WHERE rn = 1
+            """,
+            [theme_id],
+        ).fetchone()
+
+        if row is None:
+            return {
+                "avg_exposure_score": 0.0,
+                "avg_confidence": 0.0,
+                "avg_evidence_count": 0.0,
+                "company_count": 0.0,
+                "age_days": 9999.0,
+            }
+
+        latest_ts = row[4]
+        age_days = 9999.0
+        if latest_ts is not None:
+            normalized = latest_ts if latest_ts.tzinfo is not None else latest_ts.replace(tzinfo=UTC)
+            age_days = max(0.0, (datetime.now(UTC) - normalized).total_seconds() / 86400.0)
+
+        return {
+            "avg_exposure_score": float(row[0] or 0.0),
+            "avg_confidence": float(row[1] or 0.0),
+            "avg_evidence_count": float(row[2] or 0.0),
+            "company_count": float(row[3] or 0.0),
+            "age_days": age_days,
+        }
+
+    def _exposure_confidence_factor(self, exposure_signals: dict[str, float]) -> float:
+        company_count = exposure_signals.get("company_count", 0.0)
+        avg_confidence = exposure_signals.get("avg_confidence", 0.0)
+        avg_evidence = exposure_signals.get("avg_evidence_count", 0.0)
+        age_days = exposure_signals.get("age_days", 9999.0)
+
+        if company_count <= 0:
+            return 0.25
+
+        confidence_quality = self._clamp(avg_confidence / 100.0, 0.20, 1.0)
+        evidence_quality = self._clamp((avg_evidence / 4.0), 0.25, 1.0)
+        density_quality = self._clamp(company_count / 5.0, 0.35, 1.0)
+
+        if age_days <= 7:
+            recency_quality = 1.0
+        elif age_days <= 30:
+            recency_quality = 0.70
+        else:
+            recency_quality = 0.45
+
+        return self._clamp(confidence_quality * evidence_quality * density_quality * recency_quality, 0.20, 1.0)
+
+    def _source_freshness_factor(self, conn) -> float:
+        rows = conn.execute(
+            """
+            SELECT source_name, last_success_at, status, stale_after_days
+            FROM data_source_status
+            WHERE source_name IN ('fred', 'worldbank')
+            """
+        ).fetchall()
+        by_source = {str(row[0]).lower(): row for row in rows}
+
+        factors: list[float] = []
+        now = datetime.now(UTC)
+        for source_name in ["fred", "worldbank"]:
+            row = by_source.get(source_name)
+            if row is None:
+                factors.append(0.20)
+                continue
+
+            last_success_at = row[1]
+            status = str(row[2] or "")
+            stale_after_days = int(row[3] or 0)
+
+            if status != "succeeded" or last_success_at is None:
+                factors.append(0.20)
+                continue
+
+            normalized_success = (
+                last_success_at if last_success_at.tzinfo is not None else last_success_at.replace(tzinfo=UTC)
+            )
+            stale_threshold = now - timedelta(days=stale_after_days)
+            factors.append(1.0 if normalized_success >= stale_threshold else 0.40)
+
+        return min(factors) if factors else 0.20
+
+    def _macro_recency_factor(self, conn) -> float:
+        row = conn.execute(
+            """
+            SELECT MAX(feature_ts)
+            FROM feature_store
+            WHERE entity_type = 'macro' AND entity_id = 'US'
+            """
+        ).fetchone()
+        latest_ts = row[0] if row else None
+        if latest_ts is None:
+            return 0.20
+
+        normalized = latest_ts if latest_ts.tzinfo is not None else latest_ts.replace(tzinfo=UTC)
+        age_days = (datetime.now(UTC) - normalized).total_seconds() / 86400.0
+        if age_days <= 3:
+            return 1.0
+        if age_days <= 7:
+            return 0.80
+        if age_days <= 14:
+            return 0.60
+        return 0.35
+
+    def _component_evidence_ref(self, component_name: str) -> str:
+        evidence_map = {
+            "macro_tailwind": "features:inflation_yoy_pct,policy_rate_pct,unemployment_rate_pct,yield_spread_10y_ff_pct,gdp_growth_pct",
+            "geopolitical_support": "features:exports_share_gdp_pct,imports_share_gdp_pct,yield_spread_10y_ff_pct",
+            "tech_momentum": "features:gdp_growth_pct,yield_spread_10y_ff_pct,policy_rate_pct",
+            "research_momentum": "features:gdp_growth_pct,wb_inflation_pct",
+            "developer_adoption": "features:gdp_growth_pct,policy_rate_pct",
+            "media_attention": "features:inflation_yoy_pct,exports_share_gdp_pct,imports_share_gdp_pct",
+            "persistence": "features:inflation_yoy_pct,yield_spread_10y_ff_pct",
+        }
+        return evidence_map.get(component_name, "features:unknown")
 
     def _company_confidence(self, filing_count: float, recency_days: float) -> float:
         count_component = self._clamp((filing_count / 10.0) * 100.0)

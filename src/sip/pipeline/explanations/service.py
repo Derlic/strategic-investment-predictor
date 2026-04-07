@@ -30,9 +30,10 @@ class ExplanationService:
         explanation_type: str = "summary",
         use_cache: bool = True,
     ) -> ExplanationResult:
+        resolved_theme = self._resolve_theme_name(theme_id)
         return self._explain_entity(
             entity_type="theme",
-            entity_id=theme_id,
+            entity_id=resolved_theme,
             horizon=horizon,
             explanation_type=explanation_type,
             use_cache=use_cache,
@@ -173,6 +174,25 @@ class ExplanationService:
                 [entity_type, entity_id, horizon],
             ).fetchone()
         return row
+
+    def _resolve_theme_name(self, theme_id_or_name: str) -> str:
+        with self._db_manager.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT theme_name
+                FROM industry_theme_map
+                WHERE LOWER(theme_id) = LOWER(?) OR LOWER(theme_name) = LOWER(?)
+                ORDER BY updated_at DESC
+                LIMIT 1
+                """,
+                [theme_id_or_name, theme_id_or_name],
+            ).fetchone()
+
+        if row and row[0]:
+            return str(row[0])
+
+        cleaned = theme_id_or_name.strip().replace("_", " ").replace("-", " ")
+        return " ".join(part.capitalize() for part in cleaned.split())
 
     def _get_components(self, ranking_id: str) -> list[dict[str, float | str]]:
         with self._db_manager.connect() as conn:

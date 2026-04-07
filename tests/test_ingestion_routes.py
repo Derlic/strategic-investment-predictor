@@ -24,3 +24,12 @@ def test_source_status_for_sec_uses_sec_ttl() -> None:
     assert response.status_code == 200
     assert payload["source_name"] == "sec"
     assert payload["stale_after_days"] == 3
+
+
+def test_source_status_for_world_bank_uses_world_bank_ttl() -> None:
+    response = client.get("/ingest/status/worldbank")
+    payload = response.json()
+
+    assert response.status_code == 200
+    assert payload["source_name"] == "worldbank"
+    assert payload["stale_after_days"] == 14

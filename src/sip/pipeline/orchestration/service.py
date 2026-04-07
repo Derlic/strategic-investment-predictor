@@ -46,6 +46,17 @@ class PipelineOrchestrationService:
             }
         )
 
+        world_bank_result = ingestion.ingest_world_bank()
+        steps.append(
+            {
+                "step": "ingest_world_bank",
+                "status": world_bank_result.status,
+                "records_written": world_bank_result.records_written,
+                "run_id": world_bank_result.run_id,
+                "error_message": world_bank_result.error_message,
+            }
+        )
+
         feature_result = features.refresh_features()
         steps.append(
             {

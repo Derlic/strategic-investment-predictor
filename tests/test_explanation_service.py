@@ -15,12 +15,22 @@ def test_explanation_service_uses_grounded_template_without_ollama() -> None:
         conn.execute("DELETE FROM rankings")
         conn.execute("DELETE FROM ranking_components")
         conn.execute("DELETE FROM explanation_cache")
+        conn.execute("DELETE FROM industry_theme_map")
+
+        conn.execute(
+            """
+            INSERT INTO industry_theme_map (
+                theme_id, theme_name, description, source, status, created_at, updated_at
+            ) VALUES ('theme-ai-infra', 'AI Infrastructure', 'Semis cloud and model infra', 'test', 'active', ?, ?)
+            """,
+            [datetime.now(UTC), datetime.now(UTC)],
+        )
 
         conn.execute(
             """
             INSERT INTO rankings (
                 ranking_id, entity_type, entity_id, horizon, score, confidence, scored_at
-            ) VALUES ('rank-1', 'theme', 'theme-ai-infra', 'medium', 72.5, 81.0, ?)
+            ) VALUES ('rank-1', 'theme', 'AI Infrastructure', 'medium', 72.5, 81.0, ?)
             """,
             [datetime.now(UTC)],
         )
@@ -44,7 +54,7 @@ def test_explanation_service_uses_grounded_template_without_ollama() -> None:
     service.close()
 
     assert result.entity_type == "theme"
-    assert result.entity_id == "theme-ai-infra"
+    assert result.entity_id == "AI Infrastructure"
     assert result.model_name == "grounded-template"
     assert "Bull case" in result.text
 

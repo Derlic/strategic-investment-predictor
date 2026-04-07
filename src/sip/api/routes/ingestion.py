@@ -43,6 +43,19 @@ def ingest_sec() -> dict[str, str | int | None]:
     }
 
 
+@router.post("/world-bank")
+def ingest_world_bank() -> dict[str, str | int | None]:
+    service = _build_service()
+    result = service.ingest_world_bank()
+    return {
+        "source_name": result.source_name,
+        "run_id": result.run_id,
+        "status": result.status,
+        "records_written": result.records_written,
+        "error_message": result.error_message,
+    }
+
+
 @router.get("/status/{source_name}")
 def source_status(source_name: str) -> dict[str, str | int | None]:
     service = _build_service()

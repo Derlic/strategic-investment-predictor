@@ -6,6 +6,7 @@ from datetime import date, datetime
 
 @dataclass(frozen=True)
 class MacroObservation:
+    source: str
     series_id: str
     observation_date: date
     value: float | None

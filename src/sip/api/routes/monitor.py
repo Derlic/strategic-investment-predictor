@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 from fastapi import APIRouter, Query
 
 from sip.core.settings import get_settings
@@ -144,13 +146,18 @@ def backtest_history(limit: int = Query(default=200, ge=1, le=1000)) -> dict[str
 
     items = [
         {
-            "entity_type": row[0],
             "entity_id": row[1],
-            "horizon": row[2],
             "score": float(row[3]),
             "confidence": float(row[4]),
-            "scored_at": str(row[5]),
+            "scored_at": _format_timestamp_to_minute(row[5]),
         }
         for row in rows
     ]
     return {"count": len(items), "items": items}
+
+
+def _format_timestamp_to_minute(value: object) -> str:
+    if isinstance(value, datetime):
+        return value.strftime("%Y-%m-%d %H:%M")
+    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    return parsed.strftime("%Y-%m-%d %H:%M")

@@ -28,6 +28,7 @@ class FeatureEngineeringService:
             try:
                 records_written = 0
                 records_written += self._write_macro_features(conn, run_id)
+                records_written += self._write_world_bank_macro_features(conn, run_id)
                 records_written += self._write_filing_features(conn, run_id)
 
                 conn.execute(
@@ -265,6 +266,46 @@ class FeatureEngineeringService:
                     run_id=run_id,
                 )
                 records += 1
+
+        return records
+
+    def _write_world_bank_macro_features(self, conn, run_id: str) -> int:
+        as_of = datetime.now(UTC)
+        world_bank_map = {
+            "NY.GDP.MKTP.KD.ZG": "gdp_growth_pct",
+            "FP.CPI.TOTL.ZG": "wb_inflation_pct",
+            "NE.EXP.GNFS.ZS": "exports_share_gdp_pct",
+            "NE.IMP.GNFS.ZS": "imports_share_gdp_pct",
+        }
+        records = 0
+
+        for indicator_code, feature_name in world_bank_map.items():
+            row = conn.execute(
+                """
+                SELECT value
+                FROM raw_macro_series
+                WHERE series_id IN (?, ?)
+                  AND value IS NOT NULL
+                ORDER BY observation_date DESC
+                LIMIT 1
+                """,
+                [f"WB:USA:{indicator_code}", f"WB:US:{indicator_code}"],
+            ).fetchone()
+            if row is None:
+                continue
+
+            self._insert_feature(
+                conn=conn,
+                feature_id=self._feature_id(run_id, "macro", "US", feature_name),
+                entity_type="macro",
+                entity_id="US",
+                feature_name=feature_name,
+                feature_value=float(row[0]),
+                feature_ts=as_of,
+                source="worldbank",
+                run_id=run_id,
+            )
+            records += 1
 
         return records
 

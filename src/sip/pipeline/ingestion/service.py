@@ -8,6 +8,7 @@ from sip.db.connection import DuckDBManager
 from sip.pipeline.ingestion.fred import FredConnector
 from sip.pipeline.ingestion.models import IngestionResult, MacroObservation, SecFiling
 from sip.pipeline.ingestion.sec import SecEdgarConnector
+from sip.pipeline.ingestion.world_bank import WorldBankConnector
 
 
 class IngestionService:
@@ -133,6 +134,70 @@ class IngestionService:
             finally:
                 connector.close()
 
+    def ingest_world_bank(self) -> IngestionResult:
+        run_id = str(uuid4())
+        started_at = datetime.now(UTC)
+        countries = [item.strip().upper() for item in self._settings.world_bank_countries.split(",") if item.strip()]
+        indicators = [
+            item.strip().upper()
+            for item in self._settings.world_bank_indicators.split(",")
+            if item.strip()
+        ]
+        connector = WorldBankConnector(self._settings)
+
+        with self._db_manager.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO run_metadata (run_id, run_started_at, run_type, status, notes)
+                VALUES (?, ?, 'ingest_world_bank', 'running', ?)
+                """,
+                [run_id, started_at, f"country_count={len(countries)};indicator_count={len(indicators)}"],
+            )
+
+            try:
+                records_written = 0
+                for country in countries:
+                    for indicator in indicators:
+                        observations = connector.fetch_observations(country_code=country, indicator_code=indicator)
+                        records_written += self._upsert_macro_observations(conn, observations)
+
+                finished_at = datetime.now(UTC)
+                conn.execute(
+                    """
+                    UPDATE run_metadata
+                    SET run_finished_at = ?, status = 'succeeded'
+                    WHERE run_id = ?
+                    """,
+                    [finished_at, run_id],
+                )
+                self._upsert_source_status(conn, "worldbank", "succeeded", None)
+                return IngestionResult(
+                    source_name="worldbank",
+                    run_id=run_id,
+                    status="succeeded",
+                    records_written=records_written,
+                )
+            except Exception as exc:
+                finished_at = datetime.now(UTC)
+                conn.execute(
+                    """
+                    UPDATE run_metadata
+                    SET run_finished_at = ?, status = 'failed', notes = ?
+                    WHERE run_id = ?
+                    """,
+                    [finished_at, str(exc), run_id],
+                )
+                self._upsert_source_status(conn, "worldbank", "failed", str(exc))
+                return IngestionResult(
+                    source_name="worldbank",
+                    run_id=run_id,
+                    status="failed",
+                    records_written=0,
+                    error_message=str(exc),
+                )
+            finally:
+                connector.close()
+
     def _upsert_macro_observations(
         self,
         conn,
@@ -154,7 +219,7 @@ class IngestionService:
             """,
             [
                 (
-                    "fred",
+                    item.source,
                     item.series_id,
                     item.observation_date,
                     item.value,
@@ -245,7 +310,7 @@ class IngestionService:
         }
 
     def get_all_source_statuses(self) -> list[dict[str, str | int | bool | None]]:
-        known_sources = ["fred", "sec", "gdelt", "github", "openalex"]
+        known_sources = ["fred", "sec", "worldbank", "gdelt", "github", "openalex"]
         with self._db_manager.connect() as conn:
             rows = conn.execute(
                 """
@@ -307,5 +372,7 @@ class IngestionService:
                 return self._settings.ttl_github_days
             case "openalex":
                 return self._settings.ttl_openalex_days
+            case "worldbank":
+                return self._settings.ttl_world_bank_days
             case _:
                 return self._settings.ttl_sec_days

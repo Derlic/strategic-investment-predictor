@@ -6,7 +6,6 @@ from pathlib import Path
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
@@ -27,6 +26,7 @@ class Settings(BaseSettings):
     ttl_gdelt_days: int = Field(default=2, alias="SIP_TTL_GDELT_DAYS")
     ttl_github_days: int = Field(default=7, alias="SIP_TTL_GITHUB_DAYS")
     ttl_openalex_days: int = Field(default=7, alias="SIP_TTL_OPENALEX_DAYS")
+    ttl_world_bank_days: int = Field(default=14, alias="SIP_TTL_WORLD_BANK_DAYS")
 
     scheduler_enabled: bool = Field(default=True, alias="SIP_SCHEDULER_ENABLED")
     scheduler_cron: str = Field(default="0 2 * * *", alias="SIP_SCHEDULER_CRON")
@@ -47,6 +47,17 @@ class Settings(BaseSettings):
         default="CPIAUCSL,FEDFUNDS,UNRATE,DGS10",
         alias="SIP_FRED_SERIES_IDS",
     )
+
+    world_bank_base_url: str = Field(
+        default="https://api.worldbank.org/v2/country",
+        alias="SIP_WORLD_BANK_BASE_URL",
+    )
+    world_bank_countries: str = Field(default="USA", alias="SIP_WORLD_BANK_COUNTRIES")
+    world_bank_indicators: str = Field(
+        default="NY.GDP.MKTP.KD.ZG,FP.CPI.TOTL.ZG,NE.EXP.GNFS.ZS,NE.IMP.GNFS.ZS",
+        alias="SIP_WORLD_BANK_INDICATORS",
+    )
+    world_bank_per_series_limit: int = Field(default=200, alias="SIP_WORLD_BANK_PER_SERIES_LIMIT")
 
     sec_user_agent: str = Field(default="", alias="SIP_SEC_USER_AGENT")
     sec_ticker_url: str = Field(

@@ -26,6 +26,7 @@ class FredConnector:
             value = None if value_raw in {None, "."} else float(value_raw)
             observations.append(
                 MacroObservation(
+                    source="fred",
                     series_id=series_id,
                     observation_date=date.fromisoformat(entry["date"]),
                     value=value,

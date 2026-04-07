@@ -28,7 +28,16 @@ if not company_items:
 	st.info("No company rankings found. Run SEC ingestion, feature refresh, and ranking refresh first.")
 	st.stop()
 
-st.dataframe(company_items, use_container_width=True)
+company_rows = [
+	{
+		"Company": item["entity_id"],
+		"score": item["score"],
+		"confidence": item["confidence"],
+		"scored_at": item["scored_at"],
+	}
+	for item in company_items
+]
+st.dataframe(company_rows, use_container_width=True)
 
 tickers = [str(item["entity_id"]) for item in company_items]
 selected_ticker = st.selectbox("Select Company", options=tickers)

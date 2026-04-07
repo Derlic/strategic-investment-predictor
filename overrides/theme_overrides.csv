@@ -1,3 +1,27 @@
 theme_id,theme_name,description,status,source
 theme-ai-infra,AI Infrastructure,Semis cloud and model infra,active,manual_override
 theme-cybersecurity,Cybersecurity,Security software and infrastructure,active,manual_override
+theme-healthcare,Healthcare,Healthcare services devices and care delivery,active,manual_override
+theme-biotech,Biotechnology,Biotech platforms therapeutics and genomics,active,manual_override
+theme-pharmaceuticals,Pharmaceuticals,Drug discovery and large-cap pharma,active,manual_override
+theme-utilities,Utilities,Power generation transmission and distribution,active,manual_override
+theme-technology,Technology,Broad software hardware and digital platforms,active,manual_override
+theme-cloud-infrastructure,Cloud Infrastructure,Cloud compute data and platform services,active,manual_override
+theme-semiconductors,Semiconductors,Chip design fabrication and equipment,active,manual_override
+theme-real-estate,Real Estate,Residential commercial and logistics properties,active,manual_override
+theme-reits,REITs,Publicly traded real estate investment trusts,active,manual_override
+theme-commodities,Commodities,Metals energy and agricultural commodities,active,manual_override
+theme-energy,Energy,Oil gas renewables and energy services,active,manual_override
+theme-clean-energy,Clean Energy,Solar wind storage and grid modernization,active,manual_override
+theme-financials,Financials,Banks insurers and diversified financials,active,manual_override
+theme-payments,Payments,Digital payments card networks and fintech rails,active,manual_override
+theme-industrials,Industrials,Capital goods transport and manufacturing,active,manual_override
+theme-defense-tech,Defense Technology,Aerospace defense and strategic systems,active,manual_override
+theme-consumer-discretionary,Consumer Discretionary,Retail travel autos and leisure,active,manual_override
+theme-consumer-staples,Consumer Staples,Food beverages household and essentials,active,manual_override
+theme-communication-services,Communication Services,Telecom media and internet services,active,manual_override
+theme-materials,Materials,Chemicals metals mining and construction materials,active,manual_override
+theme-transportation,Transportation,Air rail shipping and logistics,active,manual_override
+theme-data-centers,Data Centers,Data center operators and cooling infrastructure,active,manual_override
+theme-robotics-automation,Robotics Automation,Industrial automation robotics and control software,active,manual_override
+theme-space-economy,Space Economy,Launch satellites and space infrastructure,active,manual_override
